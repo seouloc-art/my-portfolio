@@ -25,7 +25,9 @@ const formSuccess = document.querySelector('#form-success');
 // ==========================================
 // 2. 다크 모드 토글 & 새로고침 유지 (localStorage)
 // ==========================================
-let currentTheme = localStorage.getItem('theme') || 'light';
+// [보너스 4] 시스템 다크 모드 감지 아래 두 줄!
+const isSystemDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
+let currentTheme = localStorage.getItem('theme') || (isSystemDark ? 'dark' : 'light');
 
 const applyTheme = (theme) => {
   document.documentElement.setAttribute('data-theme', theme);
@@ -148,8 +150,11 @@ contactForm.addEventListener('submit', (event) => {
 });
 
 // ==========================================
-// 7. GitHub API 연동 (로딩 / 성공 / 빈 상태 / 에러)
+// 7. GitHub API 연동 + [보너스] 언어별 필터링
 // ==========================================
+const filtersContainer = document.querySelector('#project-filters');
+let allRepos = [];
+
 const renderLoading = () => {
   projectsContainer.innerHTML = `
     <div class="status-box">
@@ -172,10 +177,7 @@ const renderError = (message) => {
 };
 
 const renderProjects = (repos) => {
-  // 보관(archived)되지 않은 프로젝트만 필터링
-  const activeRepos = repos.filter(({ archived }) => !archived);
-
-  if (activeRepos.length === 0) {
+  if (repos.length === 0) {
     projectsContainer.innerHTML = `
       <div class="status-box">
         <p>표시할 프로젝트가 없습니다.</p>
@@ -184,7 +186,7 @@ const renderProjects = (repos) => {
     return;
   }
 
-  projectsContainer.innerHTML = activeRepos
+  projectsContainer.innerHTML = repos
     .map(({ name, description, html_url, stargazers_count, language }) => `
       <article class="project-card">
         <div>
@@ -198,6 +200,34 @@ const renderProjects = (repos) => {
       </article>
     `)
     .join('');
+};
+
+const renderFilterButtons = (repos) => {
+  // 저장소에서 사용된 언어 목록만 중복 없이 뽑아내기
+  const languages = ['전체', ...new Set(repos.map(({ language }) => language || '기타'))];
+
+  filtersContainer.innerHTML = languages
+    .map((lang, idx) => `
+      <button class="filter-btn ${idx === 0 ? 'active' : ''}" data-lang="${lang}" type="button">
+        ${lang}
+      </button>
+    `)
+    .join('');
+
+  const filterBtns = document.querySelectorAll('.filter-btn');
+  filterBtns.forEach((btn) => {
+    btn.addEventListener('click', () => {
+      filterBtns.forEach((b) => b.classList.remove('active'));
+      btn.classList.add('active');
+
+      const selectedLang = btn.dataset.lang;
+      const filteredRepos = selectedLang === '전체'
+        ? allRepos
+        : allRepos.filter(({ language }) => (language || '기타') === selectedLang);
+
+      renderProjects(filteredRepos);
+    });
+  });
 };
 
 const fetchProjects = async () => {
@@ -216,11 +246,33 @@ const fetchProjects = async () => {
     }
 
     const repos = await response.json();
-    renderProjects(repos);
+    allRepos = repos.filter(({ archived }) => !archived);
+
+    renderFilterButtons(allRepos);
+    renderProjects(allRepos);
   } catch (error) {
     renderError(error.message || '프로젝트를 불러올 수 없습니다.');
   }
 };
 
-// 페이지가 열리면 바로 GitHub 프로젝트 불러오기 실행
 fetchProjects();
+
+// ==========================================
+// [보너스 2] Hero 섹션 타이핑 효과
+// ==========================================
+const heroDesc = document.querySelector('.hero p');
+const typingMessage = '차근차근 배우며 성장하는 개발자 지망생입니다.';
+let typingIndex = 0;
+
+const runTypingEffect = () => {
+  if (typingIndex === 0) {
+    heroDesc.textContent = '';
+  }
+  if (typingIndex < typingMessage.length) {
+    heroDesc.textContent += typingMessage.charAt(typingIndex);
+    typingIndex++;
+    setTimeout(runTypingEffect, 80); // 숫자(80)가 작을수록 타자 속도가 빨라집니다
+  }
+};
+
+runTypingEffect();
