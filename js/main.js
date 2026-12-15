@@ -26,21 +26,34 @@ const formSuccess = document.querySelector('#form-success');
 // 2. 다크 모드 토글 & 새로고침 유지 (localStorage)
 // ==========================================
 // [보너스 4] 시스템 다크 모드 감지 아래 두 줄!
+// ==========================================
+// 중앙 상태 관리 (STATE)
+// 앱 전체의 핵심 상태(테마, 저장소 목록, 선택 언어)를 한 객체로 모아
+// 상태 추적·디버깅을 쉽게 하고 추후 React 상태 구조로 확장하기 편하게 관리합니다.
+// ==========================================
 const isSystemDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
-let currentTheme = localStorage.getItem('theme') || (isSystemDark ? 'dark' : 'light');
-
-const applyTheme = (theme) => {
-  document.documentElement.setAttribute('data-theme', theme);
-  themeToggleBtn.textContent = theme === 'dark' ? '☀️' : '🌙';
-  localStorage.setItem('theme', theme);
+const STATE = {
+  theme: localStorage.getItem('theme') || (isSystemDark ? 'dark' : 'light'),
+  allRepos: [],
+  selectedLang: '전체',
 };
 
-// 처음 열었을 때 저장된 테마 적용
-applyTheme(currentTheme);
+const applyTheme = (theme) => {
+  const isDark = theme === 'dark';
+  // 속성(data-theme)과 클래스 토글(classList.toggle)을 함께 동기화
+  document.documentElement.setAttribute('data-theme', theme);
+  document.documentElement.classList.toggle('dark', isDark);
+  themeToggleBtn.textContent = isDark ? '☀️' : '🌙';
+};
 
+applyTheme(STATE.theme);
+
+// HTML 인라인 onclick 대신 addEventListener를 사용하여
+// 구조(HTML)와 동작(JS)을 분리(유지보수)하고 다중 이벤트 등록·중복 제어를 안전하게 처리합니다.
 themeToggleBtn.addEventListener('click', () => {
-  currentTheme = currentTheme === 'dark' ? 'light' : 'dark';
-  applyTheme(currentTheme);
+  STATE.theme = STATE.theme === 'dark' ? 'light' : 'dark';
+  localStorage.setItem('theme', STATE.theme);
+  applyTheme(STATE.theme);
 });
 
 // ==========================================
@@ -153,7 +166,6 @@ contactForm.addEventListener('submit', (event) => {
 // 7. GitHub API 연동 + [보너스] 언어별 필터링
 // ==========================================
 const filtersContainer = document.querySelector('#project-filters');
-let allRepos = [];
 
 const renderLoading = () => {
   projectsContainer.innerHTML = `
@@ -176,6 +188,20 @@ const renderError = (message) => {
   retryBtn.addEventListener('click', fetchProjects);
 };
 
+// 데이터 흐름: API 응답 배열 -> filter(조건 선별) -> map(개별 카드 컴포넌트 HTML 변환) -> DOM 렌더링
+const createProjectCard = ({ name, description, html_url, stargazers_count, language }) => `
+  <article class="project-card">
+    <div>
+      <h3><a href="${html_url}" target="_blank" rel="noopener noreferrer">${name}</a></h3>
+      <p>${description || '설명이 등록되지 않은 저장소입니다.'}</p>
+    </div>
+    <div class="project-meta">
+      <span>${language || '기타'}</span>
+      <span>⭐ ${stargazers_count}</span>
+    </div>
+  </article>
+`;
+
 const renderProjects = (repos) => {
   if (repos.length === 0) {
     projectsContainer.innerHTML = `
@@ -186,49 +212,38 @@ const renderProjects = (repos) => {
     return;
   }
 
-  projectsContainer.innerHTML = repos
-    .map(({ name, description, html_url, stargazers_count, language }) => `
-      <article class="project-card">
-        <div>
-          <h3><a href="${html_url}" target="_blank" rel="noopener noreferrer">${name}</a></h3>
-          <p>${description || '설명이 등록되지 않은 저장소입니다.'}</p>
-        </div>
-        <div class="project-meta">
-          <span>${language || '기타'}</span>
-          <span>⭐ ${stargazers_count}</span>
-        </div>
-      </article>
-    `)
-    .join('');
+  // map을 사용해 데이터 배열을 독립된 카드 컴포넌트 마크업으로 1:1 변환
+  projectsContainer.innerHTML = repos.map(createProjectCard).join('');
 };
 
 const renderFilterButtons = (repos) => {
-  // 저장소에서 사용된 언어 목록만 중복 없이 뽑아내기
   const languages = ['전체', ...new Set(repos.map(({ language }) => language || '기타'))];
 
   filtersContainer.innerHTML = languages
-    .map((lang, idx) => `
-      <button class="filter-btn ${idx === 0 ? 'active' : ''}" data-lang="${lang}" type="button">
+    .map((lang) => `
+      <button class="filter-btn ${lang === STATE.selectedLang ? 'active' : ''}" data-lang="${lang}" type="button">
         ${lang}
       </button>
     `)
     .join('');
-
-  const filterBtns = document.querySelectorAll('.filter-btn');
-  filterBtns.forEach((btn) => {
-    btn.addEventListener('click', () => {
-      filterBtns.forEach((b) => b.classList.remove('active'));
-      btn.classList.add('active');
-
-      const selectedLang = btn.dataset.lang;
-      const filteredRepos = selectedLang === '전체'
-        ? allRepos
-        : allRepos.filter(({ language }) => (language || '기타') === selectedLang);
-
-      renderProjects(filteredRepos);
-    });
-  });
 };
+
+// 이벤트 위임(Event Delegation): 동적으로 생성되는 필터 버튼마다 리스너를 중복 등록하지 않고
+// 부모 컨테이너(#project-filters)에 한 번만 등록해 메모리와 중복 실행을 제어합니다.
+filtersContainer.addEventListener('click', (event) => {
+  const btn = event.target.closest('.filter-btn');
+  if (!btn) return;
+
+  STATE.selectedLang = btn.dataset.lang;
+  renderFilterButtons(STATE.allRepos);
+
+  // filter로 선택된 언어에 해당하는 프로젝트만 추출
+  const filteredRepos = STATE.selectedLang === '전체'
+    ? STATE.allRepos
+    : STATE.allRepos.filter(({ language }) => (language || '기타') === STATE.selectedLang);
+
+  renderProjects(filteredRepos);
+});
 
 const fetchProjects = async () => {
   renderLoading();
@@ -238,20 +253,28 @@ const fetchProjects = async () => {
       `https://api.github.com/users/${GITHUB_USERNAME}/repos?sort=updated&per_page=6`
     );
 
+    // HTTP 응답 상태 코드별 에러 메시지 세분화
     if (response.status === 403) {
-      throw new Error('GitHub API 요청 한도를 초과했습니다. 잠시 후 다시 시도해 주세요.');
+      throw new Error('GitHub API 요청 한도(403)를 초과했습니다. 잠시 후 다시 시도해 주세요.');
+    }
+    if (response.status === 404) {
+      throw new Error('GitHub 사용자 또는 저장소(404)를 찾을 수 없습니다.');
+    }
+    if (response.status >= 500) {
+      throw new Error('GitHub 서버 오류(5xx)가 발생했습니다. 잠시 후 다시 시도해 주세요.');
     }
     if (!response.ok) {
-      throw new Error('프로젝트를 불러올 수 없습니다.');
+      throw new Error(`프로젝트를 불러올 수 없습니다. (오류 코드: ${response.status})`);
     }
 
     const repos = await response.json();
-    allRepos = repos.filter(({ archived }) => !archived);
+    // filter로 보관(archived)되지 않은 활성 저장소만 중앙 STATE에 저장
+    STATE.allRepos = repos.filter(({ archived }) => !archived);
 
-    renderFilterButtons(allRepos);
-    renderProjects(allRepos);
+    renderFilterButtons(STATE.allRepos);
+    renderProjects(STATE.allRepos);
   } catch (error) {
-    renderError(error.message || '프로젝트를 불러올 수 없습니다.');
+    renderError(error.message || '네트워크 오류가 발생했습니다. 인터넷 연결을 확인해 주세요.');
   }
 };
 

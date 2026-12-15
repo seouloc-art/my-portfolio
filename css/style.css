@@ -14,7 +14,9 @@
 }
 
 /* 다크 모드용 색상표 */
-[data-theme="dark"] {
+/* 기존: [data-theme="dark"] { */
+[data-theme="dark"],
+:root.dark {
   --bg-color: #111827;
   --bg-secondary: #1f2937;
   --text-color: #f9fafb;
