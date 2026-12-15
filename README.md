@@ -70,8 +70,14 @@ HTML 인라인 `onclick` 대신 `addEventListener`를 채택했습니다.
 - **중복 제어:** 덮어쓰기 위험이 있는 `onclick`과 달리 동일 요소에 여러 리스너를 안전하게 관리하고 필요 시 제거·제어할 수 있습니다.
 - **이벤트 위임(Event Delegation):** 동적으로 생성되는 프로젝트 언어 필터 버튼마다 리스너를 반복 등록하지 않고, 부모 요소(`#project-filters`)에 단일 핸들러를 위임해 메모리 낭비와 중복 바인딩을 방지했습니다.
 
-### 7. 중앙 `STATE` 객체 설계와 단방향 데이터 흐름
-테마(`theme`), 저장소 원본(`allRepos`), 선택된 언어(`selectedLang`)를 흩어진 전역 변수 대신 단일 `STATE` 객체로 모았습니다. 앱의 현재 상태를 한곳에서 추적·디버깅할 수 있고, 추후 React의 `state` 기반 렌더링 구조로 자연스럽게 확장하기 위해서입니다.
+### 7. 중앙 `STATE` 객체 설계와 리렌더 제어
+테마(`theme`), 저장소 원본(`allRepos`), 선택된 언어(`selectedLang`)를 흩어진 전역 변수 대신 단일 `STATE` 객체로 모았습니다.
+- **중앙 상태 추적:** 앱의 현재 상태를 한곳에서 관리해 상태 변화 추적과 디버깅을 쉽게 하고, 추후 React의 `state` 기반 구조로 확장하기 편하게 설계했습니다.
+- **리렌더 제어 (부분 업데이트):** 상태가 변경될 때마다 화면 전체를 다시 그리지 않고, 바뀐 상태와 연결된 렌더 함수만 명시적으로 호출해 필요한 DOM 영역만 효율적으로 리렌더링(부분 갱신)합니다.
+- **상태 변경 후 렌더 호출 관계:**
+  - `STATE.theme` 변경 → `applyTheme(STATE.theme)` 호출 (다크/라이트 테마 스타일과 아이콘만 갱신)
+  - `STATE.allRepos` 갱신 → `renderFilterButtons(STATE.allRepos)` 및 `renderProjects(STATE.allRepos)` 호출 (초기 필터 버튼과 전체 카드 렌더링)
+  - `STATE.selectedLang` 변경 → `renderFilterButtons(STATE.allRepos)` 및 `renderProjects(filteredRepos)` 호출 (활성 필터 표시와 선택된 언어 카드만 리렌더링)
 
 ```text
 [사용자 이벤트] (다크모드 클릭 / 필터 클릭 / API 호출 / 폼 입력)
@@ -80,7 +86,7 @@ HTML 인라인 `onclick` 대신 `addEventListener`를 채택했습니다.
 [중앙 STATE 변경] (STATE.theme / STATE.selectedLang / STATE.allRepos 갱신)
        │
        ▼
-[DOM 업데이트] (applyTheme / renderProjects / 에러 메시지 표시·숨김)
+[리렌더 제어 및 DOM 업데이트] (applyTheme / renderFilterButtons / renderProjects 선택 호출)
 
 ```
 
