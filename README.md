@@ -82,6 +82,19 @@ HTML 인라인 `onclick` 대신 `addEventListener`를 채택했습니다.
        ▼
 [DOM 업데이트] (applyTheme / renderProjects / 에러 메시지 표시·숨김)
 
+```
+
+### 8. GitHub API 상태별 처리 및 에러 메시지 예시
+`fetch` + `async/await` + `try/catch`로 비동기 상태를 4가지 UI로 분기했습니다.
+- **로딩 상태:** 회전 스피너와 `"프로젝트를 불러오는 중..."` 안내 표시
+- **성공 상태:** `filter`로 활성 저장소 선별 후 `map`으로 카드 컴포넌트 렌더링
+- **빈 상태:** 표시할 저장소가 없을 때 `"표시할 프로젝트가 없습니다."` 안내
+- **에러 상태 (재시도 버튼 포함):**
+  - `403`: `"GitHub API 요청 한도(403)를 초과했습니다. 잠시 후 다시 시도해 주세요."`
+  - `404`: `"GitHub 사용자 또는 저장소(404)를 찾을 수 없습니다."`
+  - `5xx`: `"GitHub 서버 오류(5xx)가 발생했습니다. 잠시 후 다시 시도해 주세요."`
+  - 네트워크 오류: `"네트워크 오류가 발생했습니다. 인터넷 연결을 확인해 주세요."`
+
 ## 스크린샷
 <img width="477" height="408" alt="{4A210058-9138-4CDC-819F-0534542A61E3}" src="https://github.com/user-attachments/assets/96bc5846-308c-404a-82fa-25984dd95468" />
 <img width="488" height="406" alt="{0B3B0966-1882-4F60-A721-2288C2D28D15}" src="https://github.com/user-attachments/assets/f312dbf1-f36e-4358-b75c-7c49e4db2206" />
